@@ -1,0 +1,143 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HI-TECH Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101312;color:#f5f5f5;font-family:Arial,sans-serif;padding:20px}
+.container{max-width:850px;margin:auto}
+h1{color:#b6f23b;letter-spacing:2px}
+.card{background:#1b211e;border:1px solid #303a33;border-radius:14px;padding:18px;margin:15px 0}
+input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #39443d;background:#111713;color:white}
+button{background:#b6f23b;color:#101312;font-weight:bold;border:0;cursor:pointer}
+.small{color:#aab4ad;font-size:13px}
+.booking{border-top:1px solid #39443d;padding:15px 0}
+.hidden{display:none}
+.status{color:#b6f23b;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>HI-TECH</h1>
+<p class="small">ADMIN DASHBOARD · STOORING SYSTEM</p>
+
+<div id="login" class="card">
+<h3>Login Admin</h3>
+<input id="email" type="email" placeholder="Email admin">
+<input id="password" type="password" placeholder="Password">
+<button onclick="login()">MASUK</button>
+<p id="loginError" class="small"></p>
+</div>
+
+<div id="dashboard" class="hidden">
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<h3>Booking Masuk</h3>
+<button style="width:auto;padding:10px" onclick="loadBookings()">REFRESH</button>
+</div>
+<p id="total">Memuat data...</p>
+<button onclick="logout()">KELUAR</button>
+</div>
+<div id="bookings"></div>
+</div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://hvwoeeiobrrpbjsrhnvd.supabase.co";
+const SUPABASE_KEY = "sb_publishable_C1hTx7fI4h7TD3PH6suOHA_dAjUsv1t";
+
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+function safe(value){
+ return String(value ?? "-").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+async function login(){
+ const email=document.getElementById("email").value.trim();
+ const password=document.getElementById("password").value;
+ const {error}=await db.auth.signInWithPassword({email,password});
+ if(error){
+  document.getElementById("loginError").textContent=error.message;
+  return;
+ }
+ showDashboard();
+}
+
+async function logout(){
+ await db.auth.signOut();
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("login").classList.remove("hidden");
+}
+
+async function showDashboard(){
+ document.getElementById("login").classList.add("hidden");
+ document.getElementById("dashboard").classList.remove("hidden");
+ await loadBookings();
+}
+
+async function loadBookings(){
+ const area=document.getElementById("bookings");
+ area.innerHTML="Memuat booking...";
+ const {data,error}=await db.from("bookings")
+  .select("*").order("created_at",{ascending:false});
+
+ if(error){
+  area.textContent="Gagal memuat: "+error.message;
+  return;
+ }
+
+ document.getElementById("total").textContent=
+  "Total booking: "+data.length;
+
+ if(!data.length){
+  area.textContent="Belum ada booking.";
+  return;
+ }
+
+ area.innerHTML=data.map(b=>{
+  const vehicle=b.kendaraan || b.vehicle;
+  const address=b.lokasi || b.address;
+  return `
+  <div class="card booking">
+   <h3>${safe(b.nama)}</h3>
+   <p>WhatsApp: ${safe(b.whatsapp)}</p>
+   <p>Kendaraan: ${safe(vehicle)}</p>
+   <p>Nopol: ${safe(b.nopol)}</p>
+   <p>Layanan: ${safe(b.layanan)}</p>
+   <p>Lokasi: ${safe(address)}</p>
+   <p>Status: <span class="status">${safe(b.status || "Menunggu")}</span></p>
+   <select id="status-${safe(b.id)}">
+    <option ${b.status==="Menunggu"?"selected":""}>Menunggu</option>
+    <option ${b.status==="Diproses"?"selected":""}>Diproses</option>
+    <option ${b.status==="Selesai"?"selected":""}>Selesai</option>
+   </select>
+   <button onclick="updateStatus('${safe(b.id)}')">SIMPAN STATUS</button>
+  </div>`;
+ }).join("");
+}
+
+async function updateStatus(id){
+ const status=document.getElementById("status-"+id).value;
+ const {error}=await db.from("bookings")
+  .update({status}).eq("id",id);
+
+ if(error){
+  alert("Gagal: "+error.message);
+  return;
+ }
+ alert("Status berhasil diperbarui!");
+ loadBookings();
+}
+
+db.auth.getSession().then(({data})=>{
+ if(data.session) showDashboard();
+});
+</script>
+</body>
+</html>
