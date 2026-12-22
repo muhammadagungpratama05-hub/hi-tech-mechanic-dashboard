@@ -4,56 +4,88 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HI-TECH Admin</title>
+<title>HI-TECH Admin Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101312;color:#f5f5f5;font-family:Arial,sans-serif;padding:20px}
-.container{max-width:850px;margin:auto}
-h1{color:#b6f23b;letter-spacing:2px}
-.card{background:#1b211e;border:1px solid #303a33;border-radius:14px;padding:18px;margin:15px 0}
-input,select,button{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #39443d;background:#111713;color:white}
-button{background:#b6f23b;color:#101312;font-weight:bold;border:0;cursor:pointer}
-.small{color:#aab4ad;font-size:13px}
-.booking{border-top:1px solid #39443d;padding:15px 0}
+body{margin:0;padding:18px;background:#101512;color:#f4f7f4;font-family:Arial,sans-serif}
+.container{max-width:900px;margin:auto}
+h1{color:#b7f23b;letter-spacing:3px;margin-bottom:5px}
+.subtitle,.small{color:#929d94;font-size:13px}
+.card{background:#1b241e;border:1px solid #344238;border-radius:14px;padding:18px;margin:15px 0}
+input,select{width:100%;padding:13px;margin:7px 0;border-radius:8px;border:1px solid #3c4a40;background:#101713;color:white}
+button{padding:13px 18px;border:0;border-radius:8px;background:#b7f23b;color:#111;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.stats{color:#b7f23b;font-weight:bold}
+.booking{border-top:1px solid #344238;padding:16px 0}
+.booking h3{margin:5px 0 12px;color:#b7f23b}
+.info{font-size:14px;line-height:1.8;color:#d7dfd8}
+.status{font-weight:bold;color:#b7f23b}
 .hidden{display:none}
-.status{color:#b6f23b;font-weight:bold}
+.error{color:#ff7777;font-size:13px}
 </style>
 </head>
 <body>
 <div class="container">
 <h1>HI-TECH</h1>
-<p class="small">ADMIN DASHBOARD · STOORING SYSTEM</p>
+<div class="subtitle">STOORING SYSTEM · ADMIN DASHBOARD</div>
 
 <div id="login" class="card">
-<h3>Login Admin</h3>
+<h3>Admin Login</h3>
 <input id="email" type="email" placeholder="Email admin">
-<input id="password" type="password" placeholder="Password">
-<button onclick="login()">MASUK</button>
-<p id="loginError" class="small"></p>
+<input id="password" type="password" placeholder="Password admin">
+<button id="loginButton" onclick="login()">MASUK DASHBOARD</button>
+<p id="loginError" class="error"></p>
 </div>
 
 <div id="dashboard" class="hidden">
 <div class="card">
-<div style="display:flex;justify-content:space-between;align-items:center">
-<h3>Booking Masuk</h3>
-<button style="width:auto;padding:10px" onclick="loadBookings()">REFRESH</button>
+<div class="top">
+<div>
+<h2 style="margin:0">Booking Masuk</h2>
+<p class="small">Daftar pesanan pelanggan HI-TECH</p>
 </div>
-<p id="total">Memuat data...</p>
-<button onclick="logout()">KELUAR</button>
+<button onclick="loadBookings()">REFRESH</button>
 </div>
-<div id="bookings"></div>
+<p class="stats" id="total">Memuat data...</p>
+<select id="filter" onchange="renderBookings()">
+<option value="all">Semua Booking</option>
+<option value="pending">Menunggu</option>
+<option value="confirmed">Dikonfirmasi</option>
+<option value="on_the_way">Mekanik Berangkat</option>
+<option value="in_progress">Sedang Dikerjakan</option>
+<option value="completed">Selesai</option>
+<option value="cancelled">Dibatalkan</option>
+</select>
+<button onclick="logout()" style="background:#39463d;color:white">LOGOUT</button>
+</div>
+<div class="card">
+<div id="bookings">Memuat booking...</div>
+</div>
 </div>
 </div>
 
 <script>
-const SUPABASE_URL = "https://hvwoeeiobrrpbjsrhnvd.supabase.co";
-const SUPABASE_KEY = "sb_publishable_C1hTx7fI4h7TD3PH6suOHA_dAjUsv1t";
+const SUPABASE_URL="https://hvwoeeiobrrpbjsrhnvd.supabase.co";
+const SUPABASE_KEY="sb_publishable_C1hTx7fI4h7TD3PH6suOHA_dAjUsv1t";
+const ADMIN_UID="c08de3c6-f89a-428d-a93b-7ec7b804be54";
 
-const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let bookingData=[];
+
+const labels={
+ pending:"Menunggu",
+ confirmed:"Dikonfirmasi",
+ on_the_way:"Mekanik Berangkat",
+ in_progress:"Sedang Dikerjakan",
+ completed:"Selesai",
+ cancelled:"Dibatalkan"
+};
 
 function safe(value){
- return String(value ?? "-").replace(/[&<>"']/g,c=>({
+ return String(value??"-").replace(/[&<>"']/g,c=>({
  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
 }
@@ -61,18 +93,33 @@ function safe(value){
 async function login(){
  const email=document.getElementById("email").value.trim();
  const password=document.getElementById("password").value;
- const {error}=await db.auth.signInWithPassword({email,password});
- if(error){
-  document.getElementById("loginError").textContent=error.message;
+ const errorBox=document.getElementById("loginError");
+ const btn=document.getElementById("loginButton");
+
+ if(!email||!password){
+  errorBox.textContent="Email dan password wajib diisi.";
   return;
  }
- showDashboard();
-}
 
-async function logout(){
- await db.auth.signOut();
- document.getElementById("dashboard").classList.add("hidden");
- document.getElementById("login").classList.remove("hidden");
+ btn.disabled=true;
+ errorBox.textContent="Memproses login...";
+
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+ btn.disabled=false;
+
+ if(error){
+  errorBox.textContent=error.message;
+  return;
+ }
+
+ if(data.user.id!==ADMIN_UID){
+  await db.auth.signOut();
+  errorBox.textContent="Akun ini bukan admin.";
+  return;
+ }
+
+ errorBox.textContent="";
+ showDashboard();
 }
 
 async function showDashboard(){
@@ -81,63 +128,105 @@ async function showDashboard(){
  await loadBookings();
 }
 
+async function logout(){
+ await db.auth.signOut();
+ bookingData=[];
+ document.getElementById("dashboard").classList.add("hidden");
+ document.getElementById("login").classList.remove("hidden");
+ document.getElementById("password").value="";
+}
+
 async function loadBookings(){
  const area=document.getElementById("bookings");
- area.innerHTML="Memuat booking...";
+ area.textContent="Memuat booking...";
+
  const {data,error}=await db.from("bookings")
-  .select("*").order("created_at",{ascending:false});
+  .select("*")
+  .order("created_at",{ascending:false});
 
  if(error){
   area.textContent="Gagal memuat: "+error.message;
   return;
  }
 
+ bookingData=data||[];
  document.getElementById("total").textContent=
-  "Total booking: "+data.length;
+  "Total booking: "+bookingData.length;
 
- if(!data.length){
-  area.textContent="Belum ada booking.";
+ renderBookings();
+}
+
+function renderBookings(){
+ const area=document.getElementById("bookings");
+ const filter=document.getElementById("filter").value;
+
+ const rows=bookingData.filter(b=>
+  filter==="all" || b.status===filter
+ );
+
+ if(!rows.length){
+  area.textContent="Belum ada booking untuk status ini.";
   return;
  }
 
- area.innerHTML=data.map(b=>{
-  const vehicle=b.kendaraan || b.vehicle;
-  const address=b.lokasi || b.address;
+ area.innerHTML=rows.map(b=>{
+  const vehicle=b.kendaraan||b.vehicle;
+  const address=b.lokasi||b.address;
+  const status=b.status||"pending";
+
   return `
-  <div class="card booking">
+  <div class="booking">
    <h3>${safe(b.nama)}</h3>
-   <p>WhatsApp: ${safe(b.whatsapp)}</p>
-   <p>Kendaraan: ${safe(vehicle)}</p>
-   <p>Nopol: ${safe(b.nopol)}</p>
-   <p>Layanan: ${safe(b.layanan)}</p>
-   <p>Lokasi: ${safe(address)}</p>
-   <p>Status: <span class="status">${safe(b.status || "Menunggu")}</span></p>
+   <div class="info">
+    WhatsApp: ${safe(b.whatsapp)}<br>
+    Kendaraan: ${safe(vehicle)}<br>
+    Nopol: ${safe(b.nopol)}<br>
+    Layanan: ${safe(b.layanan)}<br>
+    Lokasi: ${safe(address)}<br>
+    Status: <span class="status">${safe(labels[status]||status)}</span>
+   </div>
+
    <select id="status-${safe(b.id)}">
-    <option ${b.status==="Menunggu"?"selected":""}>Menunggu</option>
-    <option ${b.status==="Diproses"?"selected":""}>Diproses</option>
-    <option ${b.status==="Selesai"?"selected":""}>Selesai</option>
+    ${Object.entries(labels).map(([value,label])=>
+     `<option value="${value}" ${status===value?"selected":""}>${label}</option>`
+    ).join("")}
    </select>
+
    <button onclick="updateStatus('${safe(b.id)}')">SIMPAN STATUS</button>
   </div>`;
  }).join("");
 }
 
 async function updateStatus(id){
- const status=document.getElementById("status-"+id).value;
+ const select=document.getElementById("status-"+id);
+ const status=select.value;
+
  const {error}=await db.from("bookings")
-  .update({status}).eq("id",id);
+  .update({status:status})
+  .eq("id",id);
 
  if(error){
-  alert("Gagal: "+error.message);
+  alert("Gagal memperbarui: "+error.message);
   return;
  }
+
  alert("Status berhasil diperbarui!");
- loadBookings();
+ await loadBookings();
 }
 
-db.auth.getSession().then(({data})=>{
- if(data.session) showDashboard();
-});
+async function checkSession(){
+ const {data,error}=await db.auth.getSession();
+ if(error||!data.session)return;
+
+ if(data.session.user.id!==ADMIN_UID){
+  await db.auth.signOut();
+  return;
+ }
+
+ showDashboard();
+}
+
+checkSession();
 </script>
 </body>
 </html>
